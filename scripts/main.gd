@@ -62,7 +62,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var has_growing_crops := false
 	for item in farm_objects:
-		if str(item.get("type", "")) == "coop" and int(item.get("egg_ready_at", 0)) > 0 and int(item.get("egg_ready_at", 0)) <= int(Time.get_unix_time_from_system()):
+		if str(item.get("type", "")) == "coop" and int(item.get("egg_ready_at", 0)) > 0 and not bool(item.get("egg_ready", false)):
 			has_growing_crops = true
 			break
 	for item in farm_objects:
@@ -346,6 +346,9 @@ func _on_farm_tile_selected(cell: Vector2i) -> void:
 		new_object["ready"] = false
 	elif selected_building == "coop":
 		new_object["egg_ready_at"] = int(Time.get_unix_time_from_system()) + 180
+	if selected_building == "coop":
+		new_object["egg_ready_at"] = int(Time.get_unix_time_from_system()) + 180
+		new_object["egg_ready"] = false
 	farm_objects.append(new_object)
 	selected_building = ""
 	_save_game()
@@ -398,7 +401,7 @@ func _show_coop_controls(coop_index: int) -> void:
 	rows.add_child(_label("🐔 Курятник %d" % [coop_index + 1], 15, GOLD))
 	var ready_at := int(coop.get("egg_ready_at", 0))
 	var remaining := maxi(0, ready_at - int(Time.get_unix_time_from_system()))
-	if ready_at > 0 and remaining == 0:
+	if ready_at > 0 and bool(coop.get("egg_ready", false)):
 		rows.add_child(_label("🥚 Яйцо готово к сбору!", 14, CREAM))
 		var collect_button := Button.new()
 		collect_button.text = "Собрать яйцо"
@@ -419,6 +422,7 @@ func _collect_egg(coop_index: int) -> void:
 		return
 	inventory["egg"] = int(inventory.get("egg", 0)) + 1
 	farm_objects[coop_index]["egg_ready_at"] = int(Time.get_unix_time_from_system()) + 180
+	farm_objects[coop_index]["egg_ready"] = false
 	save_game_and_refresh_farm()
 
 func save_game_and_refresh_farm() -> void:
@@ -457,7 +461,8 @@ func _update_crop_clock() -> void:
 				plot_timer_labels[i].text = "⏳ %s · осталось %s" % [crop["name"], _format_duration(remaining)]
 		elif item_type == "coop":
 			var egg_ready_at := int(item.get("egg_ready_at", 0))
-			if egg_ready_at > 0 and egg_ready_at <= now:
+			if egg_ready_at > 0 and egg_ready_at <= now and not bool(item.get("egg_ready", false)):
+				farm_objects[i]["egg_ready"] = true
 				became_ready = true
 			elif egg_ready_at > now and coop_timer_labels.has(i) and is_instance_valid(coop_timer_labels[i]):
 				coop_timer_labels[i].text = "🐣 Следующее яйцо через %s" % _format_duration(egg_ready_at - now)
@@ -541,6 +546,7 @@ func _load_game() -> void:
 	for i in farm_objects.size():
 		if str(farm_objects[i].get("type", "")) == "coop" and not farm_objects[i].has("egg_ready_at"):
 			farm_objects[i]["egg_ready_at"] = int(Time.get_unix_time_from_system()) + 180
+			farm_objects[i]["egg_ready"] = false
 	# Migrate saves created before independent plot timers were introduced.
 	for i in farm_objects.size():
 		if str(farm_objects[i].get("type", "")) == "plot":

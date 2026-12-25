@@ -65,7 +65,7 @@ func _draw_object(item: Dictionary, center: Vector2) -> void:
 			_draw_plot(center)
 
 func _draw_house(center: Vector2, wall: Color, roof: Color, caption: String) -> void:
-	draw_ellipse(center + Vector2(0, 12), Vector2(36, 12), Color(0, 0, 0, 0.22))
+	_draw_shadow(center + Vector2(0, 12), Vector2(36, 12))
 	var left := center + Vector2(-25, -13)
 	var right := center + Vector2(25, -13)
 	var top := center + Vector2(0, -38)
@@ -76,6 +76,13 @@ func _draw_house(center: Vector2, wall: Color, roof: Color, caption: String) -> 
 	draw_colored_polygon(PackedVector2Array([front, center + Vector2(21, -2), center + Vector2(21, 8), center + Vector2(0, 12)]), wall)
 	draw_rect(Rect2(center + Vector2(-5, 0), Vector2(10, 12)), Color("#704a32"))
 	draw_string(ThemeDB.fallback_font, center + Vector2(-25, 28), caption, HORIZONTAL_ALIGNMENT_CENTER, 50, 10, Color("#fff4d8"))
+
+func _draw_shadow(center: Vector2, radii: Vector2) -> void:
+	var points := PackedVector2Array()
+	for i in 16:
+		var angle := TAU * float(i) / 16.0
+		points.append(center + Vector2(cos(angle) * radii.x, sin(angle) * radii.y))
+	draw_colored_polygon(points, Color(0, 0, 0, 0.22))
 
 func _draw_plot(center: Vector2) -> void:
 	var diamond := PackedVector2Array([

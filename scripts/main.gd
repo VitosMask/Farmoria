@@ -15,6 +15,7 @@ var coins := 120
 var stars := 0
 var farm_level := 1
 var harvested := 0
+var match_level := 1
 var inventory: Dictionary = {"carrot": 0, "tomato": 0, "corn": 0}
 var planted_at := -1
 var planted_crop := ""
@@ -23,6 +24,8 @@ var crop_ready := false
 var board: Match3Board
 var header_coins: Label
 var status_label: Label
+var level_label: Label
+var retry_button: Button
 var content: VBoxContainer
 var crop_timer_label: Label
 var harvest_button: Button
@@ -115,16 +118,57 @@ func _build_ui() -> void:
 func _show_puzzle() -> void:
 	farm_view = false
 	_clear_content()
-	content.add_child(_label("Собирай урожай — развивай ферму!", 25, GOLD))
-	content.add_child(_label("Меняй местами соседние овощи. Собирай линии от трёх и получай монеты.", 15, CREAM))
+	content.add_child(_label("Головоломка Match-3", 25, GOLD))
+	content.add_child(_label("Собирай линии из трёх и более овощей. Выполняй цель за ограниченное число ходов.", 15, CREAM))
+	level_label = _label("", 18, GOLD)
+	content.add_child(level_label)
 	var center := CenterContainer.new()
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(center)
 	board = Match3Board.new()
 	board.crops_earned.connect(_on_crops_earned)
+	board.progress_changed.connect(_on_match_progress)
+	board.level_completed.connect(_on_level_completed)
+	board.level_failed.connect(_on_level_failed)
 	center.add_child(board)
-	status_label = _label("Твоя ферма начинается с первого урожая.", 17, CREAM)
+	board.configure_level(match_level)
+	status_label = _label("Каждый уровень становится сложнее. За совпадения получаешь монеты.", 16, CREAM)
 	content.add_child(status_label)
+	retry_button = Button.new()
+	retry_button.text = "Повторить уровень"
+	retry_button.visible = false
+	retry_button.pressed.connect(_retry_level)
+	content.add_child(retry_button)
+
+func _on_match_progress(score: int, moves_left: int, target_score: int) -> void:
+	if is_instance_valid(level_label):
+		level_label.text = "Уровень %d / 30   •   Очки %d / %d   •   Ходы: %d" % [match_level, score, target_score, moves_left]
+
+func _on_level_completed() -> void:
+	if is_instance_valid(retry_button):
+		retry_button.visible = false
+	coins += 40
+	stars += 1
+	if match_level < 30:
+		match_level += 1
+	_save_game()
+	_update_coins()
+	if is_instance_valid(status_label):
+		status_label.text = "Уровень пройден! +40 монет и +1 опыт. Вперёд!"
+	if is_instance_valid(board):
+		board.configure_level(match_level)
+
+func _on_level_failed() -> void:
+	if is_instance_valid(status_label):
+		status_label.text = "Ходы закончились. Попробуй ещё раз — уровень сохранён."
+	if is_instance_valid(retry_button):
+		retry_button.visible = true
+
+func _retry_level() -> void:
+	if is_instance_valid(retry_button):
+		retry_button.visible = false
+	if is_instance_valid(board):
+		board.configure_level(match_level)
 
 func _show_farm() -> void:
 	farm_view = true
@@ -343,6 +387,7 @@ func _save_game() -> void:
 	config.set_value("player", "coins", coins)
 	config.set_value("player", "stars", stars)
 	config.set_value("player", "farm_level", farm_level)
+	config.set_value("player", "match_level", match_level)
 	config.set_value("player", "harvested", harvested)
 	config.set_value("player", "inventory", inventory)
 	config.set_value("farm", "planted_at", planted_at)
@@ -357,6 +402,7 @@ func _load_game() -> void:
 	coins = int(config.get_value("player", "coins", coins))
 	stars = int(config.get_value("player", "stars", stars))
 	farm_level = int(config.get_value("player", "farm_level", farm_level))
+	match_level = clampi(int(config.get_value("player", "match_level", match_level)), 1, 30)
 	harvested = int(config.get_value("player", "harvested", harvested))
 	var saved_inventory: Variant = config.get_value("player", "inventory", inventory)
 	if saved_inventory is Dictionary:
@@ -388,6 +434,9 @@ func _update_coins() -> void:
 
 func _clear_content() -> void:
 	harvest_button = null
+	retry_button = null
+	level_label = null
+	status_label = null
 	for child in content.get_children():
 		child.queue_free()
 	crop_timer_label = null

@@ -272,8 +272,11 @@ func _show_orders() -> void:
 func _order_requirements_text(requirements: Dictionary) -> String:
 	var parts: Array[String] = []
 	for crop_id in requirements:
-		var crop: Dictionary = CROPS[crop_id]
-		parts.append("%s %s × %d" % [crop["icon"], crop["name"], requirements[crop_id]])
+		if crop_id == "egg":
+			parts.append("🥚 Яйца × %d" % requirements[crop_id])
+		else:
+			var crop: Dictionary = CROPS[crop_id]
+			parts.append("%s %s × %d" % [crop["icon"], crop["name"], requirements[crop_id]])
 	return "Нужно: " + ", ".join(parts)
 
 func _complete_order(order_index: int) -> void:
@@ -346,8 +349,6 @@ func _on_farm_tile_selected(cell: Vector2i) -> void:
 		new_object["ready"] = false
 	elif selected_building == "coop":
 		new_object["egg_ready_at"] = int(Time.get_unix_time_from_system()) + 180
-	if selected_building == "coop":
-		new_object["egg_ready_at"] = int(Time.get_unix_time_from_system()) + 180
 		new_object["egg_ready"] = false
 	farm_objects.append(new_object)
 	selected_building = ""
@@ -418,7 +419,7 @@ func _collect_egg(coop_index: int) -> void:
 		return
 	var coop: Dictionary = farm_objects[coop_index]
 	var ready_at := int(coop.get("egg_ready_at", 0))
-	if ready_at <= 0 or ready_at > int(Time.get_unix_time_from_system()):
+	if ready_at <= 0 or not bool(coop.get("egg_ready", false)) or ready_at > int(Time.get_unix_time_from_system()):
 		return
 	inventory["egg"] = int(inventory.get("egg", 0)) + 1
 	farm_objects[coop_index]["egg_ready_at"] = int(Time.get_unix_time_from_system()) + 180

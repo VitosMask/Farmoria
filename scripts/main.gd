@@ -57,7 +57,35 @@ const BUILDINGS := {
 
 func _ready() -> void:
 	_load_game()
+	_initialize_farm_objects()
 	_build_ui()
+
+func _initialize_farm_objects() -> void:
+	var changed := false
+	var now := int(Time.get_unix_time_from_system())
+	for i in farm_objects.size():
+		var item: Dictionary = farm_objects[i]
+		var item_type := str(item.get("type", ""))
+		if item_type == "plot":
+			if not item.has("crop"):
+				farm_objects[i]["crop"] = ""
+				changed = true
+			if not item.has("planted_at"):
+				farm_objects[i]["planted_at"] = -1
+				changed = true
+			if not item.has("ready"):
+				farm_objects[i]["ready"] = false
+				changed = true
+		elif item_type == "coop":
+			if not item.has("egg_ready_at") or int(item.get("egg_ready_at", 0)) <= 0:
+				farm_objects[i]["egg_ready_at"] = now + 180
+				farm_objects[i]["egg_ready"] = false
+				changed = true
+			elif not item.has("egg_ready"):
+				farm_objects[i]["egg_ready"] = int(item.get("egg_ready_at", 0)) <= now
+				changed = true
+	if changed:
+		_save_game()
 
 func _process(delta: float) -> void:
 	var has_growing_crops := false

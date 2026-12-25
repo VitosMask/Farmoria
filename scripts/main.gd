@@ -115,29 +115,29 @@ func _build_ui() -> void:
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 14)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.offset_left = 28
-	root.offset_top = 22
-	root.offset_right = -28
-	root.offset_bottom = -22
+	root.offset_left = 14
+	root.offset_top = 14
+	root.offset_right = -14
+	root.offset_bottom = -14
 	add_child(root)
 
 	var top := HBoxContainer.new()
 	root.add_child(top)
 	var logo := Label.new()
 	logo.text = "🌻 FARMORIA"
-	logo.add_theme_font_size_override("font_size", 30)
+	logo.add_theme_font_size_override("font_size", 24)
 	logo.add_theme_color_override("font_color", GOLD)
 	top.add_child(logo)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
 	header_coins = Label.new()
-	header_coins.add_theme_font_size_override("font_size", 22)
+	header_coins.add_theme_font_size_override("font_size", 16)
 	header_coins.add_theme_color_override("font_color", CREAM)
 	top.add_child(header_coins)
 	_update_coins()
 
-	var tabs := HBoxContainer.new()
+	var tabs := HFlowContainer.new()
 	root.add_child(tabs)
 	_add_button(tabs, "🌱 Ферма", func(): _show_farm())
 	_add_button(tabs, "🧩 Головоломка", func(): _show_puzzle())
@@ -227,7 +227,7 @@ func _show_farm() -> void:
 	map_center.add_child(farm_map)
 	content.add_child(map_center)
 	content.add_child(_label("Строительство — выбери объект и укажи место на карте:", 16, GOLD))
-	var build_row := HBoxContainer.new()
+	var build_row := HFlowContainer.new()
 	build_row.add_theme_constant_override("separation", 8)
 	content.add_child(build_row)
 	_add_button(build_row, "🪵 Сарай · 80", func(): _select_building("barn"))
@@ -412,7 +412,7 @@ func _show_plot_controls(plot_index: int) -> void:
 			plot_timer_labels[plot_index] = timer_label
 	else:
 		rows.add_child(_label("Выбери культуру для посадки:", 13, CREAM))
-		var crop_row := HBoxContainer.new()
+		var crop_row := HFlowContainer.new()
 		crop_row.add_theme_constant_override("separation", 6)
 		rows.add_child(crop_row)
 		_add_button(crop_row, "🥕 2 мин", func(): _plant_crop(plot_index, "carrot"))

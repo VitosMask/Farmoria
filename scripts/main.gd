@@ -28,6 +28,7 @@ var level_label: Label
 var retry_button: Button
 var content: VBoxContainer
 var crop_timer_label: Label
+var plot_timer_labels: Dictionary = {}
 var harvest_button: Button
 var farm_view := false
 var tick_accumulator := 0.0
@@ -177,6 +178,7 @@ func _retry_level() -> void:
 
 func _show_farm() -> void:
 	farm_view = true
+	plot_timer_labels.clear()
 	_clear_content()
 	content.add_child(_label("Моя ферма", 27, GOLD))
 	content.add_child(_label("Твоя земля в Новограде. Выбирай постройку, затем нажми на свободную клетку.", 15, CREAM))
@@ -352,7 +354,9 @@ func _show_plot_controls(plot_index: int) -> void:
 			harvest_button.pressed.connect(func(): _harvest_crop(plot_index))
 			rows.add_child(harvest_button)
 		else:
-			rows.add_child(_label("⏳ %s · осталось %s" % [crop["name"], _format_duration(remaining)], 14, CREAM))
+			var timer_label := _label("⏳ %s · осталось %s" % [crop["name"], _format_duration(remaining)], 14, CREAM)
+			rows.add_child(timer_label)
+			plot_timer_labels[plot_index] = timer_label
 	else:
 		rows.add_child(_label("Выбери культуру для посадки:", 13, CREAM))
 		var crop_row := HBoxContainer.new()
@@ -370,19 +374,32 @@ func _plant_crop(plot_index: int, crop_id: String) -> void:
 		return
 	farm_objects[plot_index]["crop"] = crop_id
 	farm_objects[plot_index]["planted_at"] = int(Time.get_unix_time_from_system())
+	farm_objects[plot_index]["ready"] = false
 	_save_game()
 	_show_farm()
 
 func _update_crop_clock() -> void:
-	if not farm_view or not is_instance_valid(content):
-		return
-	var has_ready_or_growing := false
-	for item in farm_objects:
-		if str(item.get("type", "")) == "plot" and int(item.get("planted_at", -1)) >= 0:
-			has_ready_or_growing = true
-			break
-	if has_ready_or_growing:
-		_show_farm()
+	var became_ready := false
+	var now := int(Time.get_unix_time_from_system())
+	for i in farm_objects.size():
+		var plot: Dictionary = farm_objects[i]
+		if str(plot.get("type", "")) != "plot":
+			continue
+		var planted_time := int(plot.get("planted_at", -1))
+		var crop_id := str(plot.get("crop", ""))
+		if planted_time < 0 or not CROPS.has(crop_id):
+			continue
+		var crop: Dictionary = CROPS[crop_id]
+		var remaining := maxi(0, int(crop["duration"]) - (now - planted_time))
+		if remaining == 0 and not bool(plot.get("ready", false)):
+			farm_objects[i]["ready"] = true
+			became_ready = true
+		elif plot_timer_labels.has(i) and is_instance_valid(plot_timer_labels[i]):
+			plot_timer_labels[i].text = "⏳ %s · осталось %s" % [crop["name"], _format_duration(remaining)]
+	if became_ready:
+		_save_game()
+		if farm_view and is_instance_valid(content):
+			_show_farm()
 
 func _harvest_crop(plot_index: int) -> void:
 	if plot_index < 0 or plot_index >= farm_objects.size():
@@ -401,6 +418,7 @@ func _harvest_crop(plot_index: int) -> void:
 		farm_level += 1
 	farm_objects[plot_index]["crop"] = ""
 	farm_objects[plot_index]["planted_at"] = -1
+	farm_objects[plot_index]["ready"] = false
 	_save_game()
 	_update_coins()
 	_show_farm()
@@ -459,11 +477,13 @@ func _load_game() -> void:
 			if not farm_objects[i].has("crop"):
 				farm_objects[i]["crop"] = ""
 				farm_objects[i]["planted_at"] = -1
+				farm_objects[i]["ready"] = false
 	if planted_at >= 0 and CROPS.has(planted_crop):
 		for i in farm_objects.size():
 			if str(farm_objects[i].get("type", "")) == "plot" and int(farm_objects[i].get("planted_at", -1)) < 0:
 				farm_objects[i]["crop"] = planted_crop
 				farm_objects[i]["planted_at"] = planted_at
+				farm_objects[i]["ready"] = int(Time.get_unix_time_from_system()) - planted_at >= int(CROPS[planted_crop]["duration"])
 				break
 	planted_at = -1
 	planted_crop = ""

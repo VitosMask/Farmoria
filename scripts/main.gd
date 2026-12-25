@@ -35,6 +35,8 @@ var farm_objects: Array[Dictionary] = [
 	{"type": "plot", "x": 4, "y": 5}
 ]
 var selected_building := ""
+var move_mode := false
+var moving_object_index := -1
 const BUILDINGS := {
 	"barn": {"name": "Сарай", "price": 80},
 	"coop": {"name": "Курятник", "price": 100},
@@ -133,7 +135,8 @@ func _show_farm() -> void:
 	_add_button(build_row, "🪵 Сарай · 80", func(): _select_building("barn"))
 	_add_button(build_row, "🐔 Курятник · 100", func(): _select_building("coop"))
 	_add_button(build_row, "🌱 Грядка · 60", func(): _select_building("plot"))
-	var selection_text := "Выбрано: " + str(BUILDINGS[selected_building]["name"]) if BUILDINGS.has(selected_building) else "Выбери постройку для размещения."
+	_add_button(build_row, "↔ Переместить", _enable_move_mode)
+	var selection_text := "Выбрано: " + str(BUILDINGS[selected_building]["name"]) if BUILDINGS.has(selected_building) else ("Выбери объект на карте, чтобы переместить." if move_mode else ("Выбери клетку для переноса объекта." if moving_object_index >= 0 else "Выбери постройку для размещения."))
 	content.add_child(_label(selection_text, 14, CREAM))
 	content.add_child(_label("Уровень фермы: %d   •   Собрано урожаев: %d" % [farm_level, harvested], 16, GOLD))
 	if planted_at >= 0:
@@ -158,14 +161,43 @@ func _show_farm() -> void:
 func _select_building(building_id: String) -> void:
 	if BUILDINGS.has(building_id):
 		selected_building = building_id
+		move_mode = false
+		moving_object_index = -1
 		_show_farm()
 
+func _enable_move_mode() -> void:
+	selected_building = ""
+	move_mode = true
+	moving_object_index = -1
+	_show_farm()
+
 func _on_farm_tile_selected(cell: Vector2i) -> void:
-	if selected_building.is_empty():
-		return
-	for item in farm_objects:
+	var occupied_index := -1
+	for i in farm_objects.size():
+		var item: Dictionary = farm_objects[i]
 		if int(item.get("x", -1)) == cell.x and int(item.get("y", -1)) == cell.y:
+			occupied_index = i
+			break
+
+	if moving_object_index >= 0:
+		if occupied_index >= 0:
 			return
+		farm_objects[moving_object_index]["x"] = cell.x
+		farm_objects[moving_object_index]["y"] = cell.y
+		moving_object_index = -1
+		_save_game()
+		_show_farm()
+		return
+
+	if move_mode:
+		if occupied_index >= 0:
+			moving_object_index = occupied_index
+			move_mode = false
+			_show_farm()
+		return
+
+	if selected_building.is_empty() or occupied_index >= 0:
+		return
 	var building: Dictionary = BUILDINGS[selected_building]
 	var price := int(building["price"])
 	if coins < price:

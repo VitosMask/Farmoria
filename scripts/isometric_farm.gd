@@ -13,9 +13,11 @@ const GRID_LINE := Color("#a8cf86", 0.55)
 
 var farm_objects: Array[Dictionary] = []
 var selected_cell := Vector2i(-1, -1)
+var render_scale := 1.0
+var draw_origin := Vector2(380, 58)
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(760, 420)
+	custom_minimum_size = Vector2(360, 220)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 func set_objects(objects: Array[Dictionary]) -> void:
@@ -23,7 +25,10 @@ func set_objects(objects: Array[Dictionary]) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	var origin := Vector2(size.x * 0.5, 58.0)
+	render_scale = minf(minf(size.x / 760.0, size.y / 420.0), 1.0)
+	draw_origin = Vector2(380, 58)
+	draw_set_transform(Vector2(size.x * 0.5 - 380.0 * render_scale, 0), 0.0, Vector2(render_scale, render_scale))
+	var origin := draw_origin
 	for y in GRID_H:
 		for x in GRID_W:
 			var cell := Vector2i(x, y)
@@ -46,6 +51,7 @@ func _draw() -> void:
 	)
 	for item in ordered:
 		_draw_object(item, _cell_to_screen(Vector2i(int(item.get("x", 0)), int(item.get("y", 0))), origin))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _cell_to_screen(cell: Vector2i, origin: Vector2) -> Vector2:
 	return origin + Vector2((cell.x - cell.y) * TILE_W * 0.5, (cell.x + cell.y) * TILE_H * 0.5)
@@ -98,8 +104,10 @@ func _draw_plot(center: Vector2) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton) or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
 		return
-	var origin := Vector2(size.x * 0.5, 58.0)
-	var local := event.position - origin
+	var zoom := minf(minf(size.x / 760.0, size.y / 420.0), 1.0)
+	var offset := Vector2(size.x * 0.5 - 380.0 * zoom, 0)
+	var unscaled := Vector2((event.position.x - offset.x) / zoom, event.position.y / zoom)
+	var local := unscaled - Vector2(380, 58)
 	var dx := local.x / (TILE_W * 0.5)
 	var dy := local.y / (TILE_H * 0.5)
 	var cell := Vector2i(roundi((dx + dy) * 0.5), roundi((dy - dx) * 0.5))

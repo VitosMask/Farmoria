@@ -15,6 +15,7 @@ var coins := 120
 var stars := 0
 var farm_level := 1
 var harvested := 0
+var inventory: Dictionary = {"carrot": 0, "tomato": 0, "corn": 0}
 var planted_at := -1
 var planted_crop := ""
 var crop_ready := false
@@ -37,6 +38,11 @@ var farm_objects: Array[Dictionary] = [
 var selected_building := ""
 var move_mode := false
 var moving_object_index := -1
+const ORDERS := [
+	{"title": "Овощная корзина", "requirements": {"carrot": 1, "tomato": 1, "corn": 1}, "coins": 120, "xp": 15},
+	{"title": "Запас для кухни", "requirements": {"carrot": 2, "tomato": 1}, "coins": 85, "xp": 10},
+	{"title": "Кукурузная партия", "requirements": {"corn": 2}, "coins": 150, "xp": 20}
+]
 const BUILDINGS := {
 	"barn": {"name": "Сарай", "price": 80},
 	"coop": {"name": "Курятник", "price": 100},
@@ -92,6 +98,7 @@ func _build_ui() -> void:
 	root.add_child(tabs)
 	_add_button(tabs, "🌱 Ферма", func(): _show_farm())
 	_add_button(tabs, "🧩 Головоломка", func(): _show_puzzle())
+	_add_button(tabs, "📦 Склад и заказы", func(): _show_orders())
 
 	root.add_child(HSeparator.new())
 	content = VBoxContainer.new()
@@ -138,13 +145,14 @@ func _show_farm() -> void:
 	_add_button(build_row, "↔ Переместить", _enable_move_mode)
 	var selection_text := "Выбрано: " + str(BUILDINGS[selected_building]["name"]) if BUILDINGS.has(selected_building) else ("Выбери объект на карте, чтобы переместить." if move_mode else ("Выбери клетку для переноса объекта." if moving_object_index >= 0 else "Выбери постройку для размещения."))
 	content.add_child(_label(selection_text, 14, CREAM))
+	content.add_child(_label("Склад: 🥕 %d   🍅 %d   🌽 %d" % [inventory.get("carrot", 0), inventory.get("tomato", 0), inventory.get("corn", 0)], 15, CREAM))
 	content.add_child(_label("Уровень фермы: %d   •   Собрано урожаев: %d" % [farm_level, harvested], 16, GOLD))
 	if planted_at >= 0:
 		var crop: Dictionary = CROPS[planted_crop]
 		crop_timer_label = _label("", 15, CREAM)
 		content.add_child(crop_timer_label)
 		harvest_button = Button.new()
-		harvest_button.text = "🧺 Собрать урожай · +%d монет" % crop["reward"]
+		harvest_button.text = "🧺 Собрать урожай · +1 %s на склад" % crop["name"]
 		harvest_button.custom_minimum_size = Vector2(0, 44)
 		harvest_button.pressed.connect(_harvest_crop)
 		content.add_child(harvest_button)
@@ -157,6 +165,69 @@ func _show_farm() -> void:
 		_add_button(crop_row, "🥕 Морковь · 2 мин", func(): _plant_crop("carrot"))
 		_add_button(crop_row, "🍅 Помидоры · 5 мин", func(): _plant_crop("tomato"))
 		_add_button(crop_row, "🌽 Кукуруза · 10 мин", func(): _plant_crop("corn"))
+
+func _show_orders() -> void:
+	farm_view = false
+	_clear_content()
+	content.add_child(_label("Склад и доска заказов", 27, GOLD))
+	content.add_child(_label("Собирай урожай на ферме и обменивай его на монеты и опыт.", 15, CREAM))
+	var stock_card := PanelContainer.new()
+	stock_card.add_theme_stylebox_override("panel", _panel_style())
+	content.add_child(stock_card)
+	var stock_rows := VBoxContainer.new()
+	stock_rows.add_theme_constant_override("separation", 8)
+	stock_card.add_child(stock_rows)
+	stock_rows.add_child(_label("ТВОЙ СКЛАД", 17, GOLD))
+	stock_rows.add_child(_label("🥕 Морковь: %d" % inventory.get("carrot", 0), 16, CREAM))
+	stock_rows.add_child(_label("🍅 Помидоры: %d" % inventory.get("tomato", 0), 16, CREAM))
+	stock_rows.add_child(_label("🌽 Кукуруза: %d" % inventory.get("corn", 0), 16, CREAM))
+	content.add_child(_label("АКТИВНЫЕ ЗАКАЗЫ", 20, GOLD))
+	for i in ORDERS.size():
+		var order: Dictionary = ORDERS[i]
+		var requirements: Dictionary = order["requirements"]
+		var can_complete := true
+		for crop_id in requirements:
+			if int(inventory.get(crop_id, 0)) < int(requirements[crop_id]):
+				can_complete = false
+			break
+		var order_card := PanelContainer.new()
+		order_card.add_theme_stylebox_override("panel", _panel_style())
+		content.add_child(order_card)
+		var order_rows := VBoxContainer.new()
+		order_rows.add_theme_constant_override("separation", 6)
+		order_card.add_child(order_rows)
+		order_rows.add_child(_label(str(order["title"]), 18, CREAM))
+		order_rows.add_child(_label(_order_requirements_text(requirements), 14, CREAM))
+		order_rows.add_child(_label("Награда: %d монет • %d опыта" % [order["coins"], order["xp"]], 14, GOLD))
+		var order_button := Button.new()
+		order_button.text = "Выполнить заказ" if can_complete else "Пока не хватает урожая"
+		order_button.disabled = not can_complete
+		order_button.custom_minimum_size = Vector2(0, 42)
+		order_button.pressed.connect(func(): _complete_order(i))
+		order_rows.add_child(order_button)
+
+func _order_requirements_text(requirements: Dictionary) -> String:
+	var parts: Array[String] = []
+	for crop_id in requirements:
+		var crop: Dictionary = CROPS[crop_id]
+		parts.append("%s %s × %d" % [crop["icon"], crop["name"], requirements[crop_id]])
+	return "Нужно: " + ", ".join(parts)
+
+func _complete_order(order_index: int) -> void:
+	if order_index < 0 or order_index >= ORDERS.size():
+		return
+	var order: Dictionary = ORDERS[order_index]
+	var requirements: Dictionary = order["requirements"]
+	for crop_id in requirements:
+		if int(inventory.get(crop_id, 0)) < int(requirements[crop_id]):
+			return
+	for crop_id in requirements:
+		inventory[crop_id] = int(inventory.get(crop_id, 0)) - int(requirements[crop_id])
+	coins += int(order["coins"])
+	stars += int(order["xp"])
+	_save_game()
+	_update_coins()
+	_show_orders()
 
 func _select_building(building_id: String) -> void:
 	if BUILDINGS.has(building_id):
@@ -243,7 +314,7 @@ func _harvest_crop() -> void:
 	if planted_at < 0 or not crop_ready or not CROPS.has(planted_crop):
 		return
 	var crop: Dictionary = CROPS[planted_crop]
-	coins += int(crop["reward"])
+	inventory[planted_crop] = int(inventory.get(planted_crop, 0)) + 1
 	harvested += 1
 	if harvested % 3 == 0:
 		farm_level += 1
@@ -268,6 +339,7 @@ func _save_game() -> void:
 	config.set_value("player", "stars", stars)
 	config.set_value("player", "farm_level", farm_level)
 	config.set_value("player", "harvested", harvested)
+	config.set_value("player", "inventory", inventory)
 	config.set_value("farm", "planted_at", planted_at)
 	config.set_value("farm", "planted_crop", planted_crop)
 	config.set_value("farm", "objects", farm_objects)
@@ -281,6 +353,9 @@ func _load_game() -> void:
 	stars = int(config.get_value("player", "stars", stars))
 	farm_level = int(config.get_value("player", "farm_level", farm_level))
 	harvested = int(config.get_value("player", "harvested", harvested))
+	var saved_inventory: Variant = config.get_value("player", "inventory", inventory)
+	if saved_inventory is Dictionary:
+		inventory = saved_inventory
 	planted_at = int(config.get_value("farm", "planted_at", -1))
 	planted_crop = str(config.get_value("farm", "planted_crop", ""))
 	var saved_objects: Array = config.get_value("farm", "objects", [])

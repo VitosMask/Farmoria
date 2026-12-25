@@ -249,10 +249,11 @@ func _show_orders() -> void:
 		order_rows.add_child(_label(_order_requirements_text(requirements), 14, CREAM))
 		order_rows.add_child(_label("Награда: %d монет • %d опыта" % [order["coins"], order["xp"]], 14, GOLD))
 		var order_button := Button.new()
+		var order_index := i
 		order_button.text = "Выполнить заказ" if can_complete else "Пока не хватает урожая"
 		order_button.disabled = not can_complete
 		order_button.custom_minimum_size = Vector2(0, 42)
-		order_button.pressed.connect(func(): _complete_order(i))
+		order_button.pressed.connect(func(): _complete_order(order_index))
 		order_rows.add_child(order_button)
 
 func _order_requirements_text(requirements: Dictionary) -> String:
@@ -406,7 +407,8 @@ func _load_game() -> void:
 	harvested = int(config.get_value("player", "harvested", harvested))
 	var saved_inventory: Variant = config.get_value("player", "inventory", inventory)
 	if saved_inventory is Dictionary:
-		inventory = saved_inventory
+		for crop_id in CROPS:
+			inventory[crop_id] = int(saved_inventory.get(crop_id, 0))
 	planted_at = int(config.get_value("farm", "planted_at", -1))
 	planted_crop = str(config.get_value("farm", "planted_crop", ""))
 	var saved_objects: Array = config.get_value("farm", "objects", [])

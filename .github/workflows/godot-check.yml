@@ -44,6 +44,14 @@ jobs:
             echo "Godot reported a script error during launch."
             exit 1
           fi
+      - name: Install Godot 4.3 export templates
+        if: github.event_name == 'push'
+        run: |
+          curl -L --fail --silent --show-error https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -o /tmp/godot-templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          mkdir -p /tmp/godot-templates
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.3.stable/"
       - name: Export browser build
         if: github.event_name == 'push'
         run: |

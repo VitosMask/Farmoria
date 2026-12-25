@@ -16,7 +16,7 @@ var stars := 0
 var farm_level := 1
 var harvested := 0
 var match_level := 1
-var inventory: Dictionary = {"carrot": 0, "tomato": 0, "corn": 0}
+var inventory: Dictionary = {"carrot": 0, "tomato": 0, "corn": 0, "egg": 0}
 var planted_at := -1
 var planted_crop := ""
 var crop_ready := false
@@ -29,6 +29,7 @@ var retry_button: Button
 var content: VBoxContainer
 var crop_timer_label: Label
 var plot_timer_labels: Dictionary = {}
+var coop_timer_labels: Dictionary = {}
 var harvest_button: Button
 var farm_view := false
 var tick_accumulator := 0.0
@@ -45,7 +46,8 @@ var moving_object_index := -1
 const ORDERS := [
 	{"title": "Овощная корзина", "requirements": {"carrot": 1, "tomato": 1, "corn": 1}, "coins": 120, "xp": 15},
 	{"title": "Запас для кухни", "requirements": {"carrot": 2, "tomato": 1}, "coins": 85, "xp": 10},
-	{"title": "Кукурузная партия", "requirements": {"corn": 2}, "coins": 150, "xp": 20}
+	{"title": "Кукурузная партия", "requirements": {"corn": 2}, "coins": 150, "xp": 20},
+	{"title": "Завтрак на ферме", "requirements": {"egg": 2, "carrot": 1}, "coins": 110, "xp": 18}
 ]
 const BUILDINGS := {
 	"barn": {"name": "Сарай", "price": 80},
@@ -59,6 +61,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var has_growing_crops := false
+	for item in farm_objects:
+		if str(item.get("type", "")) == "coop" and int(item.get("egg_ready_at", 0)) > 0 and int(item.get("egg_ready_at", 0)) <= int(Time.get_unix_time_from_system()):
+			has_growing_crops = true
+			break
 	for item in farm_objects:
 		if str(item.get("type", "")) == "plot" and int(item.get("planted_at", -1)) >= 0 and not bool(item.get("ready", false)):
 			has_growing_crops = true
@@ -179,6 +185,7 @@ func _retry_level() -> void:
 func _show_farm() -> void:
 	farm_view = true
 	plot_timer_labels.clear()
+	coop_timer_labels.clear()
 	_clear_content()
 	content.add_child(_label("Моя ферма", 27, GOLD))
 	content.add_child(_label("Твоя земля в Новограде. Выбирай постройку, затем нажми на свободную клетку.", 15, CREAM))
@@ -201,17 +208,23 @@ func _show_farm() -> void:
 	_add_button(build_row, "↔ Переместить", _enable_move_mode)
 	var selection_text := "Выбрано: " + str(BUILDINGS[selected_building]["name"]) if BUILDINGS.has(selected_building) else ("Выбери объект на карте, чтобы переместить." if move_mode else ("Выбери клетку для переноса объекта." if moving_object_index >= 0 else "Выбери постройку для размещения."))
 	content.add_child(_label(selection_text, 14, CREAM))
-	content.add_child(_label("Склад: 🥕 %d   🍅 %d   🌽 %d" % [inventory.get("carrot", 0), inventory.get("tomato", 0), inventory.get("corn", 0)], 15, CREAM))
+	content.add_child(_label("Склад: 🥕 %d   🍅 %d   🌽 %d   🥚 %d" % [inventory.get("carrot", 0), inventory.get("tomato", 0), inventory.get("corn", 0), inventory.get("egg", 0)], 15, CREAM))
 	content.add_child(_label("Уровень фермы: %d   •   Собрано урожаев: %d" % [farm_level, harvested], 16, GOLD))
 	content.add_child(_label("Грядки и урожай", 18, GOLD))
 	var plot_count := 0
+	var coop_count := 0
 	for i in farm_objects.size():
-		if str(farm_objects[i].get("type", "")) != "plot":
-			continue
-		plot_count += 1
-		_show_plot_controls(i)
+		var object_type := str(farm_objects[i].get("type", ""))
+		if object_type == "plot":
+			plot_count += 1
+			_show_plot_controls(i)
+		elif object_type == "coop":
+			coop_count += 1
+			_show_coop_controls(i)
 	if plot_count == 0:
 		content.add_child(_label("Построй первую грядку, чтобы начать выращивать урожай.", 14, CREAM))
+	if coop_count == 0:
+		content.add_child(_label("Построй курятник, чтобы получать яйца.", 14, CREAM))
 	_update_crop_clock()
 
 func _show_orders() -> void:
@@ -229,6 +242,7 @@ func _show_orders() -> void:
 	stock_rows.add_child(_label("🥕 Морковь: %d" % inventory.get("carrot", 0), 16, CREAM))
 	stock_rows.add_child(_label("🍅 Помидоры: %d" % inventory.get("tomato", 0), 16, CREAM))
 	stock_rows.add_child(_label("🌽 Кукуруза: %d" % inventory.get("corn", 0), 16, CREAM))
+	stock_rows.add_child(_label("🥚 Яйца: %d" % inventory.get("egg", 0), 16, CREAM))
 	content.add_child(_label("АКТИВНЫЕ ЗАКАЗЫ", 20, GOLD))
 	for i in ORDERS.size():
 		var order: Dictionary = ORDERS[i]
@@ -325,7 +339,14 @@ func _on_farm_tile_selected(cell: Vector2i) -> void:
 		_show_farm()
 		return
 	coins -= price
-	farm_objects.append({"type": selected_building, "x": cell.x, "y": cell.y})
+	var new_object := {"type": selected_building, "x": cell.x, "y": cell.y}
+	if selected_building == "plot":
+		new_object["crop"] = ""
+		new_object["planted_at"] = -1
+		new_object["ready"] = false
+	elif selected_building == "coop":
+		new_object["egg_ready_at"] = int(Time.get_unix_time_from_system()) + 180
+	farm_objects.append(new_object)
 	selected_building = ""
 	_save_game()
 	_update_coins()
@@ -366,6 +387,44 @@ func _show_plot_controls(plot_index: int) -> void:
 		_add_button(crop_row, "🍅 5 мин", func(): _plant_crop(plot_index, "tomato"))
 		_add_button(crop_row, "🌽 10 мин", func(): _plant_crop(plot_index, "corn"))
 
+func _show_coop_controls(coop_index: int) -> void:
+	var coop: Dictionary = farm_objects[coop_index]
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _panel_style())
+	content.add_child(card)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 6)
+	card.add_child(rows)
+	rows.add_child(_label("🐔 Курятник %d" % [coop_index + 1], 15, GOLD))
+	var ready_at := int(coop.get("egg_ready_at", 0))
+	var remaining := maxi(0, ready_at - int(Time.get_unix_time_from_system()))
+	if ready_at > 0 and remaining == 0:
+		rows.add_child(_label("🥚 Яйцо готово к сбору!", 14, CREAM))
+		var collect_button := Button.new()
+		collect_button.text = "Собрать яйцо"
+		collect_button.custom_minimum_size = Vector2(0, 40)
+		collect_button.pressed.connect(func(): _collect_egg(coop_index))
+		rows.add_child(collect_button)
+	else:
+		var timer_label := _label("🐣 Следующее яйцо через %s" % _format_duration(remaining), 14, CREAM)
+		rows.add_child(timer_label)
+		coop_timer_labels[coop_index] = timer_label
+
+func _collect_egg(coop_index: int) -> void:
+	if coop_index < 0 or coop_index >= farm_objects.size():
+		return
+	var coop: Dictionary = farm_objects[coop_index]
+	var ready_at := int(coop.get("egg_ready_at", 0))
+	if ready_at <= 0 or ready_at > int(Time.get_unix_time_from_system()):
+		return
+	inventory["egg"] = int(inventory.get("egg", 0)) + 1
+	farm_objects[coop_index]["egg_ready_at"] = int(Time.get_unix_time_from_system()) + 180
+	save_game_and_refresh_farm()
+
+func save_game_and_refresh_farm() -> void:
+	_save_game()
+	_show_farm()
+
 func _plant_crop(plot_index: int, crop_id: String) -> void:
 	if plot_index < 0 or plot_index >= farm_objects.size() or not CROPS.has(crop_id):
 		return
@@ -382,20 +441,26 @@ func _update_crop_clock() -> void:
 	var became_ready := false
 	var now := int(Time.get_unix_time_from_system())
 	for i in farm_objects.size():
-		var plot: Dictionary = farm_objects[i]
-		if str(plot.get("type", "")) != "plot":
-			continue
-		var planted_time := int(plot.get("planted_at", -1))
-		var crop_id := str(plot.get("crop", ""))
-		if planted_time < 0 or not CROPS.has(crop_id):
-			continue
-		var crop: Dictionary = CROPS[crop_id]
-		var remaining := maxi(0, int(crop["duration"]) - (now - planted_time))
-		if remaining == 0 and not bool(plot.get("ready", false)):
-			farm_objects[i]["ready"] = true
-			became_ready = true
-		elif plot_timer_labels.has(i) and is_instance_valid(plot_timer_labels[i]):
-			plot_timer_labels[i].text = "⏳ %s · осталось %s" % [crop["name"], _format_duration(remaining)]
+		var item: Dictionary = farm_objects[i]
+		var item_type := str(item.get("type", ""))
+		if item_type == "plot":
+			var planted_time := int(item.get("planted_at", -1))
+			var crop_id := str(item.get("crop", ""))
+			if planted_time < 0 or not CROPS.has(crop_id):
+				continue
+			var crop: Dictionary = CROPS[crop_id]
+			var remaining := maxi(0, int(crop["duration"]) - (now - planted_time))
+			if remaining == 0 and not bool(item.get("ready", false)):
+				farm_objects[i]["ready"] = true
+				became_ready = true
+			elif plot_timer_labels.has(i) and is_instance_valid(plot_timer_labels[i]):
+				plot_timer_labels[i].text = "⏳ %s · осталось %s" % [crop["name"], _format_duration(remaining)]
+		elif item_type == "coop":
+			var egg_ready_at := int(item.get("egg_ready_at", 0))
+			if egg_ready_at > 0 and egg_ready_at <= now:
+				became_ready = true
+			elif egg_ready_at > now and coop_timer_labels.has(i) and is_instance_valid(coop_timer_labels[i]):
+				coop_timer_labels[i].text = "🐣 Следующее яйцо через %s" % _format_duration(egg_ready_at - now)
 	if became_ready:
 		_save_game()
 		if farm_view and is_instance_valid(content):
@@ -457,6 +522,7 @@ func _load_game() -> void:
 	if saved_inventory is Dictionary:
 		for crop_id in CROPS:
 			inventory[crop_id] = int(saved_inventory.get(crop_id, 0))
+		inventory["egg"] = int(saved_inventory.get("egg", 0))
 	planted_at = int(config.get_value("farm", "planted_at", -1))
 	planted_crop = str(config.get_value("farm", "planted_crop", ""))
 	var saved_objects: Array = config.get_value("farm", "objects", [])
@@ -471,6 +537,10 @@ func _load_game() -> void:
 			{"type": "coop", "x": 2, "y": 4},
 			{"type": "plot", "x": 4, "y": 5, "crop": "", "planted_at": -1}
 		]
+	# Migrate older saves and initialize coop production clocks.
+	for i in farm_objects.size():
+		if str(farm_objects[i].get("type", "")) == "coop" and not farm_objects[i].has("egg_ready_at"):
+			farm_objects[i]["egg_ready_at"] = int(Time.get_unix_time_from_system()) + 180
 	# Migrate saves created before independent plot timers were introduced.
 	for i in farm_objects.size():
 		if str(farm_objects[i].get("type", "")) == "plot":

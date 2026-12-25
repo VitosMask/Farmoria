@@ -25,6 +25,9 @@ var score := 0
 var target_score := 60
 var moves_left := 20
 var level_finished := false
+# 0 = normal, 1 = row rocket, 2 = color basket, 3 = field harvester.
+var specials: Array = []
+var last_swap_target := Vector2i(-1, -1)
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(SIZE * (TILE + GAP) + GAP, SIZE * (TILE + GAP) + GAP)
@@ -45,11 +48,15 @@ func configure_level(number: int) -> void:
 
 func _new_board() -> void:
 	grid.clear()
+	specials.clear()
 	for y in SIZE:
 		var row: Array = []
+		var special_row: Array = []
 		for x in SIZE:
 			row.append(rng.randi_range(0, COLORS.size() - 1))
+			special_row.append(0)
 		grid.append(row)
+		specials.append(special_row)
 	while not _find_matches().is_empty():
 		for y in SIZE:
 			for x in SIZE:
@@ -64,6 +71,11 @@ func _draw() -> void:
 			draw_rect(rect, Color("#294335"), true, 9.0)
 			draw_rect(rect, COLORS[grid[y][x]], true, 7.0)
 			draw_circle(p + Vector2(TILE * 0.35, TILE * 0.3), 5.0, Color(1, 1, 1, 0.24))
+			if specials[y][x] > 0:
+				var bonus_color := [Color.TRANSPARENT, Color("#f8e16c"), Color("#f3a5e1"), Color("#9de5ff")][specials[y][x]]
+				draw_circle(p + Vector2(TILE * 0.5, TILE * 0.5), 13.0, bonus_color)
+				var bonus_text := ["", "↔", "✦", "✹"][specials[y][x]]
+				draw_string(ThemeDB.fallback_font, p + Vector2(TILE * 0.5 - 8, TILE * 0.5 + 7), bonus_text, HORIZONTAL_ALIGNMENT_CENTER, -1, 21, Color("#263b2e"))
 			if selected == Vector2i(x, y):
 				draw_rect(rect.grow(-2), Color("#fff3a6"), false, 4.0, true)
 
@@ -86,10 +98,20 @@ func _gui_input(event: InputEvent) -> void:
 func _swap_and_resolve(a: Vector2i, b: Vector2i) -> void:
 	_swap(a, b)
 	var matches := _find_matches()
-	if matches.is_empty():
+	var activated: Array[Vector2i] = []
+	if specials[a.y][a.x] > 0:
+		activated = _special_clear(a)
+	elif specials[b.y][b.x] > 0:
+		activated = _special_clear(b)
+	if not activated.is_empty():
+		matches = activated
+		last_swap_target = Vector2i(-1, -1)
+	elif matches.is_empty():
 		_swap(a, b)
 		queue_redraw()
 		return
+	else:
+		last_swap_target = b
 	busy = true
 	moves_left -= 1
 	move_made.emit()
@@ -128,6 +150,46 @@ func _find_matches() -> Array[Vector2i]:
 		result.append(cell)
 	return result
 
+func _special_for_match(matches: Array[Vector2i], anchor: Vector2i) -> int:
+	if not matches.has(anchor):
+		return 0
+	var horizontal := 0
+	var vertical := 0
+	for cell in matches:
+		if cell.y == anchor.y:
+			horizontal += 1
+		if cell.x == anchor.x:
+			vertical += 1
+	if horizontal >= 3 and vertical >= 3:
+		return 3
+	if matches.size() >= 5:
+		return 2
+	if horizontal >= 4 or vertical >= 4:
+		return 1
+	return 0
+
+func _special_clear(cell: Vector2i) -> Array[Vector2i]:
+	var kind := int(specials[cell.y][cell.x])
+	var color := int(grid[cell.y][cell.x])
+	var clear: Dictionary = {}
+	if kind == 1:
+		for x in SIZE:
+			clear[Vector2i(x, cell.y)] = true
+	elif kind == 2:
+		for y in SIZE:
+			for x in SIZE:
+				if grid[y][x] == color:
+					clear[Vector2i(x, y)] = true
+	elif kind == 3:
+		for y in range(maxi(0, cell.y - 1), mini(SIZE, cell.y + 2)):
+			for x in range(maxi(0, cell.x - 1), mini(SIZE, cell.x + 2)):
+				clear[Vector2i(x, y)] = true
+	specials[cell.y][cell.x] = 0
+	var result: Array[Vector2i] = []
+	for position in clear.keys():
+		result.append(position)
+	return result
+
 func _resolve_matches() -> void:
 	var matches := _find_matches()
 	if matches.is_empty():
@@ -140,11 +202,24 @@ func _resolve_matches() -> void:
 			level_finished = true
 			level_failed.emit()
 		return
+	var special_type := 0
+	var special_cell := Vector2i(-1, -1)
+	if last_swap_target.x >= 0:
+		special_type = _special_for_match(matches, last_swap_target)
+		if special_type > 0:
+			special_cell = last_swap_target
+		last_swap_target = Vector2i(-1, -1)
 	score += matches.size() * 10
 	crops_earned.emit(matches.size())
 	progress_changed.emit(score, moves_left, target_score)
 	for cell in matches:
+		if cell == special_cell:
+			continue
 		grid[cell.y][cell.x] = -1
+		if specials[cell.y][cell.x] > 0:
+			specials[cell.y][cell.x] = 0
+	if special_type > 0:
+		specials[special_cell.y][special_cell.x] = special_type
 	for x in SIZE:
 		var write_y := SIZE - 1
 		for y in range(SIZE - 1, -1, -1):

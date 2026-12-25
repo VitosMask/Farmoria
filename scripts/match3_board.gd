@@ -68,7 +68,7 @@ func _draw() -> void:
 				draw_rect(rect.grow(-2), Color("#fff3a6"), false, 4.0, true)
 
 func _gui_input(event: InputEvent) -> void:
-	if busy or not (event is InputEventMouseButton) or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+	if busy or level_finished or not (event is InputEventMouseButton) or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
 		return
 	var cell := Vector2i(int((event.position.x - GAP) / (TILE + GAP)), int((event.position.y - GAP) / (TILE + GAP)))
 	if cell.x < 0 or cell.y < 0 or cell.x >= SIZE or cell.y >= SIZE:

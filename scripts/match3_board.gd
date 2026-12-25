@@ -75,9 +75,9 @@ func _draw() -> void:
 			draw_rect(rect, COLORS[grid[y][x]], true, 7.0)
 			draw_circle(p + Vector2(TILE * 0.35, TILE * 0.3), 5.0, Color(1, 1, 1, 0.24))
 			if specials[y][x] > 0:
-				var bonus_color := [Color.TRANSPARENT, Color("#f8e16c"), Color("#f3a5e1"), Color("#9de5ff")][specials[y][x]]
+				var bonus_color: Color = [Color.TRANSPARENT, Color("#f8e16c"), Color("#f3a5e1"), Color("#9de5ff")][int(specials[y][x])]
 				draw_circle(p + Vector2(TILE * 0.5, TILE * 0.5), 13.0, bonus_color)
-				var bonus_text := ["", "↔", "✦", "✹"][specials[y][x]]
+				var bonus_text: String = ["", "↔", "✦", "✹"][int(specials[y][x])]
 				draw_string(ThemeDB.fallback_font, p + Vector2(TILE * 0.5 - 8, TILE * 0.5 + 7), bonus_text, HORIZONTAL_ALIGNMENT_CENTER, -1, 21, Color("#263b2e"))
 			if selected == Vector2i(x, y):
 				draw_rect(rect.grow(-2), Color("#fff3a6"), false, 4.0, true)

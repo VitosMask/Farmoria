@@ -17,7 +17,7 @@ var render_scale := 1.0
 var draw_origin := Vector2(380, 58)
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(360, 220)
+	custom_minimum_size = Vector2(300, 180)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 func set_objects(objects: Array[Dictionary]) -> void:

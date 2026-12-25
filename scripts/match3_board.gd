@@ -3,6 +3,9 @@ class_name Match3Board
 
 signal crops_earned(amount: int)
 signal move_made
+signal progress_changed(score: int, moves_left: int, target_score: int)
+signal level_completed
+signal level_failed
 
 const SIZE := 8
 const TILE := 58.0
@@ -17,12 +20,28 @@ var grid: Array = []
 var selected := Vector2i(-1, -1)
 var busy := false
 var rng := RandomNumberGenerator.new()
+var level_number := 1
+var score := 0
+var target_score := 60
+var moves_left := 20
+var level_finished := false
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(SIZE * (TILE + GAP) + GAP, SIZE * (TILE + GAP) + GAP)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	rng.randomize()
 	_new_board()
+
+func configure_level(number: int) -> void:
+	level_number = clampi(number, 1, 30)
+	target_score = 60 + (level_number - 1) * 15
+	moves_left = maxi(12, 20 - int((level_number - 1) / 5))
+	score = 0
+	level_finished = false
+	busy = false
+	selected = Vector2i(-1, -1)
+	_new_board()
+	progress_changed.emit(score, moves_left, target_score)
 
 func _new_board() -> void:
 	grid.clear()
@@ -72,7 +91,9 @@ func _swap_and_resolve(a: Vector2i, b: Vector2i) -> void:
 		queue_redraw()
 		return
 	busy = true
+	moves_left -= 1
 	move_made.emit()
+	progress_changed.emit(score, moves_left, target_score)
 	_resolve_matches()
 
 func _swap(a: Vector2i, b: Vector2i) -> void:
@@ -112,8 +133,16 @@ func _resolve_matches() -> void:
 	if matches.is_empty():
 		busy = false
 		queue_redraw()
+		if not level_finished and score >= target_score:
+			level_finished = true
+			level_completed.emit()
+		elif not level_finished and moves_left <= 0:
+			level_finished = true
+			level_failed.emit()
 		return
+	score += matches.size() * 10
 	crops_earned.emit(matches.size())
+	progress_changed.emit(score, moves_left, target_score)
 	for cell in matches:
 		grid[cell.y][cell.x] = -1
 	for x in SIZE:

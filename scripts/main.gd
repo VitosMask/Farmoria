@@ -26,6 +26,14 @@ var content: VBoxContainer
 var crop_timer_label: Label
 var farm_view := false
 var tick_accumulator := 0.0
+var farm_map: IsometricFarm
+var farm_objects: Array[Dictionary] = []
+var selected_building := ""
+const BUILDINGS := {
+	"barn": {"name": "Сарай", "price": 80},
+	"coop": {"name": "Курятник", "price": 100},
+	"plot": {"name": "Грядка", "price": 60}
+}
 
 func _ready() -> void:
 	_load_game()
@@ -102,41 +110,60 @@ func _show_farm() -> void:
 	farm_view = true
 	_clear_content()
 	content.add_child(_label("Моя ферма", 27, GOLD))
-	content.add_child(_label("Выбирай культуру, сажай и возвращайся за урожаем.", 15, CREAM))
-
-	var farm_card := PanelContainer.new()
-	farm_card.add_theme_stylebox_override("panel", _panel_style())
-	content.add_child(farm_card)
-	var farm_rows := VBoxContainer.new()
-	farm_rows.add_theme_constant_override("separation", 10)
-	farm_card.add_child(farm_rows)
-
-	farm_rows.add_child(_label("🏡 Дом фермера       📦 Сарай       🐔 Курятник", 20, CREAM))
-	farm_rows.add_child(_label("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", 14, Color("#739477")))
-	farm_rows.add_child(_label("🌿 Грядка №1", 19, GOLD))
-
-	if planted_at < 0:
-		farm_rows.add_child(_label("Что будем выращивать?", 16, CREAM))
-		for crop_id in CROPS:
-			var crop: Dictionary = CROPS[crop_id]
-			var caption := "%s %s  •  %s  •  награда %d монет" % [
-				crop["icon"], crop["name"], _format_duration(crop["duration"]), crop["reward"]
-			]
-			_add_button(farm_rows, caption, func(): _plant_crop(crop_id))
-	else:
+	content.add_child(_label("Твоя земля в Новограде. Выбирай постройку, затем нажми на свободную клетку.", 15, CREAM))
+	farm_map = IsometricFarm.new()
+	farm_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	farm_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	farm_map.tile_selected.connect(_on_farm_tile_selected)
+	farm_map.set_objects(farm_objects)
+	var map_center := CenterContainer.new()
+	map_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_center.add_child(farm_map)
+	content.add_child(map_center)
+	content.add_child(_label("Строительство — выбери объект и укажи место на карте:", 16, GOLD))
+	var build_row := HBoxContainer.new()
+	build_row.add_theme_constant_override("separation", 8)
+	content.add_child(build_row)
+	_add_button(build_row, "🪵 Сарай · 80", func(): _select_building("barn"))
+	_add_button(build_row, "🐔 Курятник · 100", func(): _select_building("coop"))
+	_add_button(build_row, "🌱 Грядка · 60", func(): _select_building("plot"))
+	var selection_text := "Выбрано: " + str(BUILDINGS[selected_building]["name"]) if BUILDINGS.has(selected_building) else "Выбери постройку для размещения."
+	content.add_child(_label(selection_text, 14, CREAM))
+	content.add_child(_label("Уровень фермы: %d   •   Собрано урожаев: %d" % [farm_level, harvested], 16, GOLD))
+	if planted_at >= 0:
 		var crop: Dictionary = CROPS[planted_crop]
-		farm_rows.add_child(_label("%s Растёт: %s" % [crop["icon"], crop["name"]], 18, CREAM))
-		crop_timer_label = _label("", 20, GOLD)
-		farm_rows.add_child(crop_timer_label)
-		if crop_ready:
-			_add_button(farm_rows, "🧺 Собрать урожай  (+%d монет)" % crop["reward"], _harvest_crop)
-		else:
-			farm_rows.add_child(_label("Урожай созревает автоматически, даже когда игра закрыта.", 14, CREAM))
-		_update_crop_clock()
+		var elapsed := int(Time.get_unix_time_from_system()) - planted_at
+		var remaining := maxi(0, int(crop["duration"]) - elapsed)
+		var crop_text := "✨ %s готов к сбору!" % crop["name"] if remaining == 0 else "⏳ %s созреет через %s" % [crop["name"], _format_duration(remaining)]
+		content.add_child(_label(crop_text, 15, CREAM))
+		if remaining == 0:
+			_add_button(content, "🧺 Собрать урожай · +%d монет" % crop["reward"], _harvest_crop)
+	else:
+		content.add_child(_label("Посадка культур на грядках будет подключена следующим игровым блоком.", 14, CREAM))
 
-	farm_rows.add_child(_label("🌱 Морковь • 🍅 Помидоры • 🌽 Кукуруза", 16, CREAM))
-	farm_rows.add_child(_label("Уровень фермы: %d     Собрано урожаев: %d" % [farm_level, harvested], 17, GOLD))
-	content.add_child(_label("Следующая цель: развивать участок и открывать новые постройки.", 14, CREAM))
+func _select_building(building_id: String) -> void:
+	if BUILDINGS.has(building_id):
+		selected_building = building_id
+		_show_farm()
+
+func _on_farm_tile_selected(cell: Vector2i) -> void:
+	if selected_building.is_empty():
+		return
+	for item in farm_objects:
+		if int(item.get("x", -1)) == cell.x and int(item.get("y", -1)) == cell.y:
+			return
+	var building: Dictionary = BUILDINGS[selected_building]
+	var price := int(building["price"])
+	if coins < price:
+		selected_building = ""
+		_show_farm()
+		return
+	coins -= price
+	farm_objects.append({"type": selected_building, "x": cell.x, "y": cell.y})
+	selected_building = ""
+	_save_game()
+	_update_coins()
+	_show_farm()
 
 func _plant_crop(crop_id: String) -> void:
 	if not CROPS.has(crop_id) or planted_at >= 0:
@@ -193,6 +220,7 @@ func _save_game() -> void:
 	config.set_value("player", "harvested", harvested)
 	config.set_value("farm", "planted_at", planted_at)
 	config.set_value("farm", "planted_crop", planted_crop)
+	config.set_value("farm", "objects", farm_objects)
 	config.save(SAVE_PATH)
 
 func _load_game() -> void:
@@ -205,6 +233,18 @@ func _load_game() -> void:
 	harvested = int(config.get_value("player", "harvested", harvested))
 	planted_at = int(config.get_value("farm", "planted_at", -1))
 	planted_crop = str(config.get_value("farm", "planted_crop", ""))
+	var saved_objects: Array = config.get_value("farm", "objects", [])
+	farm_objects.clear()
+	for entry in saved_objects:
+		if entry is Dictionary:
+			farm_objects.append(entry)
+	if farm_objects.is_empty():
+		farm_objects = [
+			{"type": "house", "x": 4, "y": 1},
+			{"type": "barn", "x": 6, "y": 3},
+			{"type": "coop", "x": 2, "y": 4},
+			{"type": "plot", "x": 4, "y": 5}
+		]
 	if not CROPS.has(planted_crop):
 		planted_at = -1
 		planted_crop = ""

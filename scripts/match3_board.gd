@@ -28,6 +28,7 @@ var level_finished := false
 # 0 = normal, 1 = row rocket, 2 = color basket, 3 = field harvester.
 var specials: Array = []
 var last_swap_target := Vector2i(-1, -1)
+var forced_clear: Array[Vector2i] = []
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(SIZE * (TILE + GAP) + GAP, SIZE * (TILE + GAP) + GAP)
@@ -104,7 +105,9 @@ func _swap_and_resolve(a: Vector2i, b: Vector2i) -> void:
 	elif specials[b.y][b.x] > 0:
 		activated = _special_clear(b)
 	if not activated.is_empty():
-		matches = activated
+		for cell in activated:
+			if not forced_clear.has(cell):
+				forced_clear.append(cell)
 		last_swap_target = Vector2i(-1, -1)
 	elif matches.is_empty():
 		_swap(a, b)
@@ -122,6 +125,9 @@ func _swap(a: Vector2i, b: Vector2i) -> void:
 	var temp = grid[a.y][a.x]
 	grid[a.y][a.x] = grid[b.y][b.x]
 	grid[b.y][b.x] = temp
+	var special_temp = specials[a.y][a.x]
+	specials[a.y][a.x] = specials[b.y][b.x]
+	specials[b.y][b.x] = special_temp
 
 func _find_matches() -> Array[Vector2i]:
 	var found: Dictionary = {}
@@ -192,6 +198,11 @@ func _special_clear(cell: Vector2i) -> Array[Vector2i]:
 
 func _resolve_matches() -> void:
 	var matches := _find_matches()
+	if not forced_clear.is_empty():
+		for cell in forced_clear:
+			if not matches.has(cell):
+				matches.append(cell)
+		forced_clear.clear()
 	if matches.is_empty():
 		busy = false
 		queue_redraw()

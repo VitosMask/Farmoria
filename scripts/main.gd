@@ -154,12 +154,11 @@ func _update_crop_clock() -> void:
 	var elapsed := int(Time.get_unix_time_from_system()) - planted_at
 	var remaining := maxi(0, int(crop["duration"]) - elapsed)
 	if remaining == 0:
-		crop_ready = true
+		if not crop_ready:
+			crop_ready = true
+			_save_game()
 		if is_instance_valid(crop_timer_label):
 			crop_timer_label.text = "✨ Урожай созрел!"
-		if farm_view:
-			_show_farm()
-		_save_game()
 	elif is_instance_valid(crop_timer_label):
 		crop_timer_label.text = "⏳ До созревания: %s" % _format_duration(remaining)
 

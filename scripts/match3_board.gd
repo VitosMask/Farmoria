@@ -8,7 +8,7 @@ signal level_completed
 signal level_failed
 
 const SIZE := 8
-const TILE := 58.0
+var TILE := 58.0
 const GAP := 5.0
 const COLORS := [
 	Color("#f28b35"), Color("#f3cf45"), Color("#d94e45"),
@@ -31,6 +31,8 @@ var last_swap_target := Vector2i(-1, -1)
 var forced_clear: Array[Vector2i] = []
 
 func _ready() -> void:
+	var available_width := get_viewport_rect().size.x - 66.0
+	TILE = maxf(30.0, minf(58.0, available_width / float(SIZE) - GAP - 0.5))
 	custom_minimum_size = Vector2(SIZE * (TILE + GAP) + GAP, SIZE * (TILE + GAP) + GAP)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	rng.randomize()
@@ -236,9 +238,13 @@ func _resolve_matches() -> void:
 		for y in range(SIZE - 1, -1, -1):
 			if grid[y][x] != -1:
 				grid[write_y][x] = grid[y][x]
+				specials[write_y][x] = specials[y][x]
+				if write_y != y:
+					specials[y][x] = 0
 				write_y -= 1
 		for y in range(write_y, -1, -1):
 			grid[y][x] = rng.randi_range(0, COLORS.size() - 1)
+			specials[y][x] = 0
 	queue_redraw()
 	await get_tree().create_timer(0.16).timeout
 	_resolve_matches()

@@ -13,14 +13,20 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.3
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Install Godot 4.3
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -L --fail --silent --show-error https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/godot/Godot_v4.3-stable_linux.x86_64" --version
       - name: Import project and parse scripts
         run: |
-          if godot --headless --editor --path . --quit > /tmp/godot-import.log 2>&1; then
+          if "$GODOT" --headless --editor --path . --quit > /tmp/godot-import.log 2>&1; then
             :
           else
             cat /tmp/godot-import.log
@@ -33,7 +39,7 @@ jobs:
           fi
       - name: Launch project headlessly
         run: |
-          if godot --headless --path . --quit-after 5 > /tmp/godot-launch.log 2>&1; then
+          if "$GODOT" --headless --path . --quit-after 5 > /tmp/godot-launch.log 2>&1; then
             :
           else
             cat /tmp/godot-launch.log
@@ -47,16 +53,16 @@ jobs:
       - name: Install Godot 4.3 export templates
         if: github.event_name == 'push'
         run: |
-          curl -L --fail --silent --show-error https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -o /tmp/godot-templates.tpz
+          curl -L --fail --silent --show-error https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -o "$RUNNER_TEMP/godot-templates.tpz"
           mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
-          mkdir -p /tmp/godot-templates
-          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
-          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.3.stable/"
+          mkdir -p "$RUNNER_TEMP/godot-templates"
+          unzip -q "$RUNNER_TEMP/godot-templates.tpz" -d "$RUNNER_TEMP/godot-templates"
+          cp "$RUNNER_TEMP/godot-templates/templates/"* "$HOME/.local/share/godot/export_templates/4.3.stable/"
       - name: Export browser build
         if: github.event_name == 'push'
         run: |
           mkdir -p build/web
-          if godot --headless --path . --export-release "Web" build/web/index.html > /tmp/godot-export.log 2>&1; then
+          if "$GODOT" --headless --path . --export-release "Web" build/web/index.html > /tmp/godot-export.log 2>&1; then
             :
           else
             cat /tmp/godot-export.log

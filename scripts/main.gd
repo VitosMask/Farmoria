@@ -60,7 +60,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var has_growing_crops := false
 	for item in farm_objects:
-		if str(item.get("type", "")) == "plot" and int(item.get("planted_at", -1)) >= 0:
+		if str(item.get("type", "")) == "plot" and int(item.get("planted_at", -1)) >= 0 and not bool(item.get("ready", false)):
 			has_growing_crops = true
 			break
 	if not has_growing_crops:

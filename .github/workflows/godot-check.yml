@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: farmoria-godot-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -15,14 +19,47 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Import project and parse scripts
-        run: godot --headless --editor --path . --quit
+        run: |
+          if godot --headless --editor --path . --quit > /tmp/godot-import.log 2>&1; then
+            :
+          else
+            cat /tmp/godot-import.log
+            exit 1
+          fi
+          cat /tmp/godot-import.log
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script" /tmp/godot-import.log; then
+            echo "Godot reported a script error during import."
+            exit 1
+          fi
       - name: Launch project headlessly
-        run: godot --headless --path . --quit-after 5
+        run: |
+          if godot --headless --path . --quit-after 5 > /tmp/godot-launch.log 2>&1; then
+            :
+          else
+            cat /tmp/godot-launch.log
+            exit 1
+          fi
+          cat /tmp/godot-launch.log
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script" /tmp/godot-launch.log; then
+            echo "Godot reported a script error during launch."
+            exit 1
+          fi
       - name: Export browser build
         if: github.event_name == 'push'
         run: |
           mkdir -p build/web
-          godot --headless --path . --export-release "Web" build/web/index.html
+          if godot --headless --path . --export-release "Web" build/web/index.html > /tmp/godot-export.log 2>&1; then
+            :
+          else
+            cat /tmp/godot-export.log
+            exit 1
+          fi
+          cat /tmp/godot-export.log
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script|ERROR:" /tmp/godot-export.log; then
+            echo "Godot reported an error during Web export."
+            exit 1
+          fi
+          test -s build/web/index.html
       - name: Upload browser build
         if: github.event_name == 'push'
         uses: actions/upload-artifact@v4

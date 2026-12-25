@@ -101,10 +101,15 @@ func _build_ui() -> void:
 	_add_button(tabs, "📦 Склад и заказы", func(): _show_orders())
 
 	root.add_child(HSeparator.new())
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
 	content = VBoxContainer.new()
-	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 12)
-	root.add_child(content)
+	scroll.add_child(content)
 	_show_farm()
 
 func _show_puzzle() -> void:

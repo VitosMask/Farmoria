@@ -24,10 +24,16 @@ var header_coins: Label
 var status_label: Label
 var content: VBoxContainer
 var crop_timer_label: Label
+var harvest_button: Button
 var farm_view := false
 var tick_accumulator := 0.0
 var farm_map: IsometricFarm
-var farm_objects: Array[Dictionary] = []
+var farm_objects: Array[Dictionary] = [
+	{"type": "house", "x": 4, "y": 1},
+	{"type": "barn", "x": 6, "y": 3},
+	{"type": "coop", "x": 2, "y": 4},
+	{"type": "plot", "x": 4, "y": 5}
+]
 var selected_building := ""
 const BUILDINGS := {
 	"barn": {"name": "Сарай", "price": 80},
@@ -132,14 +138,22 @@ func _show_farm() -> void:
 	content.add_child(_label("Уровень фермы: %d   •   Собрано урожаев: %d" % [farm_level, harvested], 16, GOLD))
 	if planted_at >= 0:
 		var crop: Dictionary = CROPS[planted_crop]
-		var elapsed := int(Time.get_unix_time_from_system()) - planted_at
-		var remaining := maxi(0, int(crop["duration"]) - elapsed)
-		var crop_text := "✨ %s готов к сбору!" % crop["name"] if remaining == 0 else "⏳ %s созреет через %s" % [crop["name"], _format_duration(remaining)]
-		content.add_child(_label(crop_text, 15, CREAM))
-		if remaining == 0:
-			_add_button(content, "🧺 Собрать урожай · +%d монет" % crop["reward"], _harvest_crop)
+		crop_timer_label = _label("", 15, CREAM)
+		content.add_child(crop_timer_label)
+		harvest_button = Button.new()
+		harvest_button.text = "🧺 Собрать урожай · +%d монет" % crop["reward"]
+		harvest_button.custom_minimum_size = Vector2(0, 44)
+		harvest_button.pressed.connect(_harvest_crop)
+		content.add_child(harvest_button)
+		_update_crop_clock()
 	else:
-		content.add_child(_label("Посадка культур на грядках будет подключена следующим игровым блоком.", 14, CREAM))
+		content.add_child(_label("Посади культуру на свободной грядке:", 15, CREAM))
+		var crop_row := HBoxContainer.new()
+		crop_row.add_theme_constant_override("separation", 8)
+		content.add_child(crop_row)
+		_add_button(crop_row, "🥕 Морковь · 2 мин", func(): _plant_crop("carrot"))
+		_add_button(crop_row, "🍅 Помидоры · 5 мин", func(): _plant_crop("tomato"))
+		_add_button(crop_row, "🌽 Кукуруза · 10 мин", func(): _plant_crop("corn"))
 
 func _select_building(building_id: String) -> void:
 	if BUILDINGS.has(building_id):
@@ -186,8 +200,12 @@ func _update_crop_clock() -> void:
 			_save_game()
 		if is_instance_valid(crop_timer_label):
 			crop_timer_label.text = "✨ Урожай созрел!"
+		if is_instance_valid(harvest_button):
+			harvest_button.disabled = false
 	elif is_instance_valid(crop_timer_label):
 		crop_timer_label.text = "⏳ До созревания: %s" % _format_duration(remaining)
+		if is_instance_valid(harvest_button):
+			harvest_button.disabled = true
 
 func _harvest_crop() -> void:
 	if planted_at < 0 or not crop_ready or not CROPS.has(planted_crop):
@@ -257,6 +275,7 @@ func _update_coins() -> void:
 		header_coins.text = "🪙 %d     ⭐ %d" % [coins, stars]
 
 func _clear_content() -> void:
+	harvest_button = null
 	for child in content.get_children():
 		child.queue_free()
 	crop_timer_label = null
